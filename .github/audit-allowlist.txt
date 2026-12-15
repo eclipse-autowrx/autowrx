@@ -1,0 +1,6 @@
+# yarn audit advisory IDs the dependency-audit job ignores. One ID per line;
+# each entry needs a reason and the condition for removing it.
+
+# mongodb SRV validation (critical): only patched in mongodb >=7.8.0, but
+# mongoose 8 pins the 6.x driver. Remove after the upgrade to mongoose 9.
+1252398
