@@ -12,10 +12,11 @@ const helmet = require('helmet');
 const createSecurityHeaders = (config) => {
   const development = config.env === 'development';
   const { csp } = config;
+  const reportOnly = !development && csp.mode === 'report-only';
   return helmet({
     contentSecurityPolicy: {
       useDefaults: false,
-      reportOnly: !development && csp.mode === 'report-only',
+      reportOnly,
       directives: development
         ? {
             defaultSrc: ['*'],
@@ -48,7 +49,8 @@ const createSecurityHeaders = (config) => {
             // Plugins that bundle Monaco (code editor, requirements viewer) start their workers from blob: URLs.
             workerSrc: ["'self'", 'blob:'],
             reportUri: ['/v2/security/csp-reports'],
-            upgradeInsecureRequests: config.env === 'production' ? [] : null,
+            // Browsers ignore (and warn about) this directive in a Report-Only policy.
+            upgradeInsecureRequests: config.env === 'production' && !reportOnly ? [] : null,
           },
     },
   });

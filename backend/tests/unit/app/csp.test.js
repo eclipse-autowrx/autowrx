@@ -70,6 +70,7 @@ describe('CSP security headers', () => {
     expect(policy).toContain("script-src-attr 'none'");
     expect(policy).toContain('report-uri /v2/security/csp-reports');
     expect(policy).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline|\*/);
+    expect(policy).not.toContain('upgrade-insecure-requests');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
 
@@ -80,6 +81,7 @@ describe('CSP security headers', () => {
     expect(a.headers['content-security-policy-report-only']).toBeUndefined();
     expect(a.headers['content-security-policy']).toContain("connect-src 'self';");
     expect(a.headers['content-security-policy']).toContain("worker-src 'self' blob:;");
+    expect(a.headers['content-security-policy']).toContain('upgrade-insecure-requests');
     expect(a.headers['content-security-policy']).not.toEqual(b.headers['content-security-policy']);
   });
 
