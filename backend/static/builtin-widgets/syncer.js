@@ -127,7 +127,7 @@ const initHandle = () => {
       }
     });
   }, 200);
-  window.addEventListener("unload", () => {
+  window.addEventListener("pagehide", () => {
     if (typeof onWidgetUnloaded !== "undefined") {
       onWidgetUnloaded();
     }

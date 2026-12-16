@@ -128,8 +128,8 @@ function verifyAndLoadPreview(url, isPeriodicRetry) {
       });
     return;
   }
-  // Started alongside the target fetch, not after, so both run concurrently.
-  const canaryPromise = fetchCanaryText();
+  // The canary is fetched only once the target answers OK: on a failed
+  // target it is not needed, and each canary request logs a 4xx in the console.
   fetch(url, { cache: 'no-store', credentials: 'include' })
     .then(function (res) {
       // A newer switch may supersede this fetch - ignore stale results.
@@ -146,7 +146,7 @@ function verifyAndLoadPreview(url, isPeriodicRetry) {
         return;
       }
       return res.text().then(function (text) {
-        return canaryPromise.then(function (canaryText) {
+        return fetchCanaryText().then(function (canaryText) {
           if (url !== currentPreviewUrl) return;
           if (text === canaryText) {
             if (!optionsLoaded) {
