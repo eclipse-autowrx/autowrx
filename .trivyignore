@@ -1,0 +1,7 @@
+# Trivy findings the image-scan job ignores. Each entry needs a reason and
+# the condition for removing it. Keep in sync with .github/audit-allowlist.txt.
+
+# mongodb SRV validation (critical, yarn audit 1252398): only patched in
+# mongodb >=7.8.0, but mongoose 8 pins the 6.x driver. Remove after the
+# upgrade to mongoose 9.
+CVE-2026-126837

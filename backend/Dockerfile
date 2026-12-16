@@ -34,7 +34,10 @@ RUN yarn install --frozen-lockfile --production
 # Stage 3: Runtime image (only backend code, no frontend source)
 FROM node:22-alpine
 
-# Pick up OS package security fixes released after the base image was built
+# Pick up OS package security fixes released after the base image was built.
+# Changing APK_UPGRADE_KEY (CI passes the run id) forces this layer to rebuild
+# instead of reusing a cached, outdated upgrade.
+ARG APK_UPGRADE_KEY
 RUN apk upgrade --no-cache
 
 RUN mkdir -p /usr/src/playground-be && chown -R node:node /usr/src/playground-be
