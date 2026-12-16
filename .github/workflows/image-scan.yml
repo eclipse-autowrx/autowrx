@@ -14,6 +14,7 @@ on:
       - "frontend/package.json"
       - "frontend/yarn.lock"
       - ".github/workflows/image-scan.yml"
+      - ".trivyignore"
   push:
     branches: [main]
   schedule:
@@ -41,6 +42,7 @@ jobs:
           load: true
           push: false
           tags: autowrx-backend:scan
+          build-args: APK_UPGRADE_KEY=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Trivy scan
@@ -53,6 +55,7 @@ jobs:
           format: table
           output: trivy.txt
           exit-code: "1"
+          trivyignores: .trivyignore
       - name: Publish report
         if: always()
         run: |

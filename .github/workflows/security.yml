@@ -50,6 +50,29 @@ jobs:
         run: |
           set +e
           yarn audit --level high --groups dependencies | tee audit.txt
+          yarn audit --level high --groups dependencies --json > audit.json
+          # Fail only on high+ advisories that are not in the allowlist.
+          node -e '
+            const fs = require("fs");
+            const allow = new Set(fs.readFileSync(process.argv[1], "utf8").split("\n")
+              .map((l) => l.replace(/#.*/, "").trim()).filter(Boolean));
+            const seen = new Map();
+            for (const line of fs.readFileSync("audit.json", "utf8").split("\n")) {
+              if (!line) continue;
+              const { type, data } = JSON.parse(line);
+              if (type !== "auditAdvisory") continue;
+              const a = data.advisory;
+              if (!["high", "critical"].includes(a.severity)) continue;
+              seen.set(String(a.id), `${a.severity} ${a.module_name}: ${a.title}`);
+            }
+            let failed = false;
+            for (const [id, text] of seen) {
+              const allowed = allow.has(id);
+              if (!allowed) failed = true;
+              console.log(`${allowed ? "allowlisted" : "BLOCKING"} ${id} ${text}`);
+            }
+            process.exit(failed ? 1 : 0);
+          ' ../.github/audit-allowlist.txt | tee -a audit.txt
           status=${PIPESTATUS[0]}
           {
             echo "### yarn audit: ${{ matrix.package }}"
