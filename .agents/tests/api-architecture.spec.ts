@@ -69,8 +69,7 @@ async function getVehicleExtendedApi(
 }
 
 // DaApiArchitecture auto-creates the Vehicle skeleton (from the model home
-// image) in a mount effect that races the initial fetch, so the first page
-// load may render nothing. Poll until the skeleton exists, then reload.
+// image) on the first visit. Poll until the skeleton exists, then reload.
 async function waitForVehicleSkeleton(
   page: Page,
   modelId: string,
@@ -290,5 +289,29 @@ test.describe('API Architecture diagram (Vehicle API)', () => {
     await expect(getStageContainer(page)).toHaveCSS('background-color', OUTER_SAVE_COLOR_RGB, {
       timeout: 30000,
     });
+  });
+
+  test('first visit of a new model shows the architecture without page errors', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await loginAsAdmin(page);
+
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const id = await createTestModelViaApi(page, `E2E_ApiArchFirstVisit_${Date.now()}`, 'public');
+    extraModelIds.push(id);
+
+    // A child API first: neither it nor any parent has a skeleton yet.
+    await page.goto(`/model/${id}/api/covesa/Vehicle.Cabin`);
+    await expect(getStageContainer(page)).toBeVisible({ timeout: 30000 });
+
+    // Then the root, without a reload in between.
+    await page.goto(`/model/${id}/api/covesa/Vehicle`);
+    await expect(getStageContainer(page)).toBeVisible({ timeout: 30000 });
+    await waitForVehicleSkeleton(page, id);
+
+    expect(pageErrors.filter((m) => /skeleton/i.test(m))).toEqual([]);
   });
 });

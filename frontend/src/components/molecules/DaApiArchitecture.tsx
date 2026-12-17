@@ -12,7 +12,7 @@ import {
 } from '@/components/organisms/image-area'
 import { AxiosError } from 'axios'
 import { Button } from '@/components/atoms/button'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TbEdit } from 'react-icons/tb'
 import { Spinner } from '@/components/atoms/spinner'
 import usePermissionHook from '@/hooks/usePermissionHook'
@@ -39,6 +39,8 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
   const [isEditMode, setIsEditMode] = useState<boolean>(false)
   const [pendingSkeletonUpdate, setPendingSkeletonUpdate] = useState<any>(null)
   const navigate = useNavigate()
+  // Model whose root Vehicle skeleton was already checked in this mount
+  const rootCheckedModelRef = useRef<string | null>(null)
 
   // Fetch api skeleton when changing API
   useEffect(() => {
@@ -46,7 +48,26 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
     setActiveSkeleton(null)
     setSkeleton({})
     setIsEditMode(false)
-    fetchAPISkeleton(model.id, apiName, model.main_api)
+    const loadSkeleton = async () => {
+      // Create the root Vehicle skeleton before reading any skeleton: every
+      // API falls back to its parent's skeleton, and running both at once made
+      // the first visit of a new model fail with "Parent skeleton not found".
+      if (
+        model.model_home_image_file &&
+        rootCheckedModelRef.current !== model.id
+      ) {
+        rootCheckedModelRef.current = model.id
+        await ensureRootVehicleApiExist(
+          model.id,
+          model.model_home_image_file,
+          model.main_api,
+        )
+      }
+      await fetchAPISkeleton(model.id, apiName, model.main_api)
+    }
+    loadSkeleton().catch((err) => {
+      console.warn('Could not load the API architecture:', err)
+    })
   }, [model, apiName])
 
   // Set active skeleton when changing skeleton
@@ -55,17 +76,6 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
       setActiveSkeleton(skeleton)
     }
   }, [skeleton])
-
-  // Ensure 'Vehicle' API exists when the model becomes available
-  useEffect(() => {
-    if (model && model.model_home_image_file) {
-      ensureRootVehicleApiExist(
-        model.id,
-        model.model_home_image_file,
-        model.main_api,
-      )
-    }
-  }, [model])
 
   if (!model)
     return (
@@ -117,28 +127,24 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
   ) => {
     try {
       const vehicleRes = await getExtendedApi(mainApi, modelID)
-      if (!vehicleRes || !vehicleRes.skeleton || vehicleRes.skeleton === '{}') {
-        const vehicleSkeleton = await createNodeWithImage(modelHomeImageFile)
-        const vehiclePayload: ExtendedApiCreate = {
-          apiName: mainApi,
-          model: modelID,
-          skeleton: JSON.stringify(vehicleSkeleton),
-        }
-        await createExtendedApi(vehiclePayload)
+      if (vehicleRes && vehicleRes.skeleton && vehicleRes.skeleton !== '{}') {
+        return
       }
     } catch (err) {
       const vehicleError = err as AxiosError
-      if (vehicleError.response && vehicleError.response.status === 404) {
-        const vehicleSkeleton = await createNodeWithImage(modelHomeImageFile)
-        const vehiclePayload: ExtendedApiCreate = {
-          apiName: mainApi,
-          model: modelID,
-          skeleton: JSON.stringify(vehicleSkeleton),
-        }
-        await createExtendedApi(vehiclePayload)
-      } else {
-        throw new Error('Error checking or creating Vehicle API')
-      }
+      if (vehicleError.response?.status !== 404) return
+    }
+    const vehicleSkeleton = await createNodeWithImage(modelHomeImageFile)
+    const vehiclePayload: ExtendedApiCreate = {
+      apiName: mainApi,
+      model: modelID,
+      skeleton: JSON.stringify(vehicleSkeleton),
+    }
+    try {
+      await createExtendedApi(vehiclePayload)
+    } catch {
+      // A viewer without write access cannot create it, and another tab may
+      // have created it first; the skeleton fetch below handles both.
     }
   }
 
@@ -163,18 +169,11 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
         if (!parsedSkeleton.nodes || parsedSkeleton.nodes.length === 0) {
           //
           // Get the bgImage from the parent API
-          const parentSkeletonObject = await fetchParentAPISkeleton(
+          const parentSkeletonObject = await resolveParentSkeleton(
             apiName,
             modelID,
             mainApi,
           )
-          if (
-            !parentSkeletonObject ||
-            !parentSkeletonObject.nodes ||
-            parentSkeletonObject.nodes.length === 0
-          ) {
-            throw new Error('Parent skeleton not found or empty')
-          }
           // const tmpSkele = await createNodeWithImage(
           //   parentSkeletonObject.nodes[0].bgImage,
           // )
@@ -193,18 +192,11 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
       if (error.response && error.response.status === 404) {
         //
         // Get the bgImage from the parent API
-        const parentSkeletonObject = await fetchParentAPISkeleton(
+        const parentSkeletonObject = await resolveParentSkeleton(
           apiName,
           modelID,
           mainApi,
         )
-        if (
-          !parentSkeletonObject ||
-          !parentSkeletonObject.nodes ||
-          parentSkeletonObject.nodes.length === 0
-        ) {
-          throw new Error('Parent skeleton not found or empty')
-        }
         // const tmpSkele = await createNodeWithImage(
         //   parentSkeletonObject.nodes[0].bgImage,
         // )
@@ -214,24 +206,21 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
           model: modelID,
           skeleton: JSON.stringify(parentSkeletonObject),
         }
-        const res = await createExtendedApi(createPayload)
-        //
-        // The ImageArea lib will trigger onSaveRequested to save the skeleton so no need to set it here
-        setExtendedApi(res)
         setSkeleton(parentSkeletonObject)
+        try {
+          const res = await createExtendedApi(createPayload)
+          //
+          // The ImageArea lib will trigger onSaveRequested to save the skeleton so no need to set it here
+          setExtendedApi(res)
+        } catch {
+          // Viewers without write access only see the inherited skeleton
+        }
       } else {
-        const parentSkeletonObject = await fetchParentAPISkeleton(
+        const parentSkeletonObject = await resolveParentSkeleton(
           apiName,
           modelID,
           mainApi,
         )
-        if (
-          !parentSkeletonObject ||
-          !parentSkeletonObject.nodes ||
-          parentSkeletonObject.nodes.length === 0
-        ) {
-          throw new Error('Parent skeleton not found or empty')
-        }
         // const tmpSkele = await createNodeWithImage(
         //   parentSkeletonObject.nodes[0].bgImage,
         // )
@@ -270,10 +259,29 @@ const DaApiArchitecture = ({ apiName: apiName }: { apiName: string }) => {
         return JSON.parse(res.skeleton)
       }
     } catch (error) {
-      console.error(`Error fetching parent API ${parentApiName}:`, error)
+      // 404 only means this parent has no skeleton; keep walking up
+      if ((error as AxiosError).response?.status !== 404) {
+        console.error(`Error fetching parent API ${parentApiName}:`, error)
+      }
     }
 
     return fetchParentAPISkeleton(parentApiName, modelID, mainApi) // Recursive call to fetch the next parent if the current one is not found
+  }
+
+  // The nearest parent skeleton with nodes, or a single node showing the model
+  // image (placeholder when the model has none) when no parent has one
+  const resolveParentSkeleton = async (
+    apiName: string,
+    modelID: string,
+    mainApi: string,
+  ): Promise<Skeleton> => {
+    const parentSkeleton = await fetchParentAPISkeleton(
+      apiName,
+      modelID,
+      mainApi,
+    )
+    if (parentSkeleton?.nodes?.length > 0) return parentSkeleton
+    return createNodeWithImage(model?.model_home_image_file)
   }
 
   const handleUploadImage = async (file: File) => {
