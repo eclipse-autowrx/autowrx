@@ -226,6 +226,8 @@ in everyday words, what each one checks. No technical background needed.
 | Unknown signals block staging and card deployment (tab and button actions) | `Vehicle.Engine.UnknownSignal` disables staging/Deploy with a tooltip and blocks direct staging URLs and the card deploy dialog. Valid multi-file code, known branches and wishlist/custom signals remain deployable; comments and Markdown do not block deployment. Regression prepared in `prototype-unknown-signals.patch` for `.agents/tests/prototype-unknown-signals.spec.ts`; pending application because `.agents/` is read-only in the editing environment. |
 | Add row and save journey matrix | The Customer Journey table accepts a new row and saves it. |
 | Edit and persist architecture skeleton (shape, color, image) | Changes in the Vehicle API architecture drawing are saved. |
+| Outer Save persists a background color change; Cancel discards it | The Save button above the architecture drawing stores a new background color, and Cancel leaves the saved color unchanged. |
+| First visit of a new model shows the architecture without page errors | Opening a child API and then `Vehicle` on a new model, without a reload, shows the drawing, creates the `Vehicle` skeleton and raises no skeleton error. |
 
 ## 17. Project editor (SDV Code tab)
 
